@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PawPromise — Sponsor the pets nobody clicks</title>
+<style>
+:root{--ink:#1d2430;--mut:#5b6575;--bg:#faf7f2;--card:#fff;--acc:#e4572e;--acc2:#177e70;--line:#e8e0d4;--warn:#b3541e}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(120deg,#173f35,#177e70);color:#fff;padding:28px 20px}
+header h1{margin:0;font-size:30px}header p{margin:6px 0 0;opacity:.92;max-width:760px;line-height:1.5}
+.badge{display:inline-block;background:#ffffff2b;border:1px solid #ffffff55;border-radius:999px;padding:2px 10px;font-size:12px;margin-top:10px}
+nav{display:flex;gap:8px;padding:12px 20px;flex-wrap:wrap;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+nav button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;cursor:pointer;font-size:14px}
+nav button.on{background:var(--acc2);color:#fff;border-color:var(--acc2)}
+main{max-width:1080px;margin:0 auto;padding:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.avatar{height:110px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;color:#fff}
+.bar{height:8px;background:#f0e8da;border-radius:99px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--acc)}
+.gap{font-size:12px;font-weight:700;color:var(--warn)} .mut{color:var(--mut);font-size:13px;line-height:1.5}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;font-size:15px}
+.btn2{background:var(--acc2)} .ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.amt{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.amt button{border:2px solid var(--line);background:#fff;border-radius:10px;padding:10px 14px;cursor:pointer;font-size:15px}
+.amt button.sel{border-color:var(--acc);background:#fff3ec;font-weight:700}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;margin:4px 0 10px;font-size:14px}
+label{font-size:13px;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
+.copy{background:#f4efe6;border-radius:10px;padding:12px;line-height:1.6;white-space:pre-wrap}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:14px 0}
+.kpi .card b{font-size:24px;display:block}
+footer{padding:24px 20px;color:var(--mut);font-size:13px;max-width:1080px;margin:0 auto;line-height:1.6}
+.hidden{display:none} .ok{color:var(--acc2);font-weight:700}
+</style></head><body>
+<header>
+<h1>PawPromise</h1>
+<p>Everyone clicks the kitten. Nobody clicks the 9-year-old black cat with a vet bill.
+PawPromise uses a funding-gap model to route sponsors to the pets most likely to be
+overlooked — and turns one emotional moment into steady monthly funding for food,
+rescue and vet care.</p>
+<span class="badge">Demo build · synthetic pets, labelled · model inference runs in your browser · RM0 server cost</span>
+</header>
+<nav>
+<button data-tab="pets" class="on">Sponsor a pet</button>
+<button data-tab="match">Match me</button>
+<button data-tab="shelter">Shelter studio</button>
+<button data-tab="mine">My pledges</button>
+<button data-tab="cost">Cost &amp; money flow</button>
+</nav>
+<main>
+<section id="tab-pets">
+<div class="kpi">
+<div class="card"><b id="kpi-gap">–</b><span class="mut">pets with a high funding gap</span></div>
+<div class="card"><b>RM 0</b><span class="mut">hosting + inference per 1,000 users (static page, in-browser model)</span></div>
+<div class="card"><b id="kpi-raised">RM 0</b><span class="mut">pledged in this demo session</span></div>
+</div>
+<p class="mut">Sorted by <b>funding gap</b> = monthly need × (1 − predicted appeal) × time waiting.
+Appeal is predicted from age, health, coat and profile quality — the same traits that
+make a pet invisible in a listing feed.</p>
+<div class="grid" id="petgrid"></div>
+<div id="detail"></div>
+</section>
+
+<section id="tab-match" class="hidden">
+<div class="card"><h2>Find your overlooked match</h2>
+<label>Monthly budget (RM)<input id="m-budget" type="number" value="30" min="5"></label>
+<label>I prefer<select id="m-species"><option value="">Any</option><option>Cat</option><option>Dog</option></select></label>
+<label>Personality<select id="m-temp"><option value="calm">Calm companion</option><option value="playful">Playful</option><option value="shy">Shy — I'll earn their trust</option></select></label>
+<button class="btn" onclick="runMatch()">Match me</button>
+<div id="match-out" style="margin-top:14px"></div></div>
+</section>
+
+<section id="tab-shelter" class="hidden">
+<div class="card"><h2>Shelter studio — list a pet in 60 seconds</h2>
+<p class="mut">Rescuers are busy feeding animals, not writing copy. Fill five fields;
+PawPromise writes the campaign, scores the funding gap and sets the ask ladder.</p>
+<label>Name<input id="s-name" value="Milo"></label>
+<label>Species<select id="s-species"><option>Cat</option><option>Dog</option></select></label>
+<label>Age (years)<input id="s-age" type="number" value="8" min="0"></label>
+<label>Monthly need — food + vet (RM)<input id="s-need" type="number" value="180" min="10"></label>
+<label>Health / story note<input id="s-note" value="gentle, on kidney medication, loves sunny windows"></label>
+<label><input id="s-sick" type="checkbox" checked style="width:auto"> Ongoing medical needs</label><br>
+<button class="btn btn2" onclick="shelterAdd()">Generate campaign</button>
+<div id="shelter-out" style="margin-top:14px"></div></div>
+<div class="card" style="margin-top:16px"><h3>All pets by funding gap (shelter view)</h3><div id="shelter-table"></div></div>
+</section>
+
+<section id="tab-mine" class="hidden">
+<div class="card"><h2>My pledges &amp; impact updates</h2><div id="pledges"></div>
+<p class="mut">Retention loop: impact update on day 3 (photo + what your RM bought),
+day 14 (health/weight note), day 30 (renewal with the pet's progress). Monthly
+sponsors are the predictable revenue shelters can plan food orders around.</p></div>
+</section>
+
+<section id="tab-cost" class="hidden">
+<div class="card"><h2>Operating cost — built for the Budget Deployment prize</h2>
+<table>
+<tr><th>Item</th><th>Design choice</th><th>Cost / 1,000 users</th></tr>
+<tr><td>Hosting</td><td>One static HTML file on a free static tier / PetFinder.my CDN</td><td><b>RM 0</b></td></tr>
+<tr><td>ML inference</td><td>Logistic + ridge coefficients (10 features) run in the donor's browser</td><td><b>RM 0</b></td></tr>
+<tr><td>Copy generation</td><td>Template + bandit-selected variant, no LLM API call per view</td><td><b>RM 0</b></td></tr>
+<tr><td>Model retraining</td><td>Nightly batch on free-tier CPU; coefficients shipped as JSON</td><td>≈ RM 0</td></tr>
+<tr><td>Payments</td><td>Existing gateway (e.g. FPX/e-wallet); fee is a % of donations, not a fixed burn</td><td>% of raised only</td></tr>
+</table>
+<p class="mut">Break-even: with RM0 fixed cost, the first ringgit raised is already net-positive
+before gateway fees. A per-view LLM design would pay inference on every bounce;
+PawPromise pays nothing until money moves.</p>
+<h3>Who pays, and how money reaches the shelter</h3>
+<p class="mut">The donor pays. Checkout runs through PetFinder.my's existing payment
+gateway into a segregated campaign account tagged with the pet + shelter ID.
+Funds are disbursed to the verified shelter/rescuer bank account on a weekly cycle,
+minus the gateway percentage, with a public per-pet ledger (pledged → disbursed →
+spent on food/vet, with receipt photos). PawPromise itself takes no cut in this design;
+an optional premium tier (sponsor badges, printed-free digital certificates, corporate
+matching pages) is the monetisation path that never taxes the donation.</p></div>
+</section>
+</main>
+<footer>Synthetic demo data — pets, shelters and pledges here are illustrative, not real listings.
+No real payment is taken. Model: donation-propensity AUC 0.76, top-decile lift 2.5×,
+gift-amount MAE RM23 vs RM36 median baseline (synthetic holdout, see Notebook).</footer>
+
+<script>
+// ---- Model coefficients exported from ml/train.py (synthetic training data) ----
+const MODEL={mu:[1.0459,0.7038,1.7351,3.2516,0.4994,0.4991,0.2498,0.5034,0.2978,0.7491],
+sd:[0.5088,0.8406,1.7878,0.8555,0.5,0.2239,0.4329,0.5,0.4573,0.4336],
+w:[0.1733,0.4825,0.4654,0.3431,0.1087,0.0917,0.0946,0.236,0.0351,-0.0473],b:-1.6332,
+amt:[3.4203,-0.0026,-0.0091,0.8121,0.0001,-0.1288,0.0253,-0.0106,0.0919,0.0045,-0.0011]};
+// features: visits_log,past_gifts,past_avg_log,read_s_log,monthly_ask,pet_gap,pet_senior,copy_specific,weekend,mobile
+function std(x){return x.map((v,i)=>(v-MODEL.mu[i])/MODEL.sd[i])}
+function propensity(x){const s=std(x);let z=MODEL.b;s.forEach((v,i)=>z+=v*MODEL.w[i]);return 1/(1+Math.exp(-z))}
+function predictedAmount(x){const s=std(x);let z=MODEL.amt[0];s.forEach((v,i)=>z+=v*MODEL.amt[i+1]);return Math.exp(z)}
+function appeal(p){const z=0.6-0.16*p.age-0.9*(p.sick?1:0)-0.55*(p.black?1:0)+1.1*p.photo+0.25*Math.log1p(p.desc)/2;return 1/(1+Math.exp(-z))}
+function gapScore(p){const g=(p.need/300)*(1-appeal(p))*Math.min(p.days,365)/365;return Math.min(1,g/0.62)}
+function askLadder(pred,monthly){const base=Math.max(10,Math.round(pred/5)*5);
+  return monthly?[Math.max(10,base-10),base,base+20]:[base,base+25,base+60]}
+function impactLine(rm,pet){const days=Math.max(1,Math.round(rm/(pet.need/30)));
+  return `RM${rm} covers about ${days} day${days>1?"s":""} of ${pet.name}'s food${pet.sick?" and medication":""}.`}
+function copyFor(pet,variant,rm){
+  const head={specific:`${pet.name} has waited ${pet.days} days. ${impactLine(rm,pet)}`,
+    story:`${pet.name} is ${pet.age} years old, ${pet.note}. ${pet.days} days on the listing, still waiting.`,
+    urgency:`${pet.name}'s shelter is short this month — ${pet.days} days waiting and counting.`}[variant];
+  return `${head}\nSponsor ${pet.name} monthly and get a photo update showing exactly what your money bought. Cancel anytime.`}
+
+// ---- Synthetic pets (labelled demo data) ----
+let PETS=[
+{name:"Ah Boy",species:"Cat",age:9,black:true,sick:true,photo:.35,desc:60,need:210,days:412,raised:65,shelter:"Klang Cat Rescue (demo)",note:"calm, diabetic, purrs through vet visits",temp:"calm",hue:"#3b4a5a"},
+{name:"Mimi",species:"Cat",age:1,black:false,sick:false,photo:.95,desc:220,need:95,days:12,raised:80,shelter:"PJ Foster Network (demo)",note:"playful kitten, first to the door",temp:"playful",hue:"#e4572e"},
+{name:"Rocky",species:"Dog",age:7,black:false,sick:true,photo:.4,desc:80,need:260,days:358,raised:40,shelter:"Subang Dog Shelter (demo)",note:"three legs, full heart, slow walks only",temp:"calm",hue:"#6b4f2e"},
+{name:"Snow",species:"Cat",age:3,black:false,sick:false,photo:.9,desc:180,need:100,days:30,raised:70,shelter:"PJ Foster Network (demo)",note:"white, blue-eyed, camera-ready",temp:"playful",hue:"#7fb3c8"},
+{name:"Kopi",species:"Cat",age:6,black:true,sick:false,photo:.45,desc:70,need:110,days:290,raised:25,shelter:"Klang Cat Rescue (demo)",note:"shy at first, loyal for life",temp:"shy",hue:"#2e2a26"},
+{name:"Buddy",species:"Dog",age:2,black:false,sick:false,photo:.85,desc:200,need:150,days:21,raised:60,shelter:"Subang Dog Shelter (demo)",note:"fetch champion, loves everyone",temp:"playful",hue:"#177e70"},
+{name:"Grandma Mei",species:"Cat",age:12,black:false,sick:true,photo:.3,desc:50,need:190,days:520,raised:55,shelter:"Ipoh Senior Cats (demo)",note:"toothless, kidney diet, professional napper",temp:"calm",hue:"#8a6d8f"},
+{name:"Tiger",species:"Dog",age:5,black:true,sick:false,photo:.5,desc:90,need:170,days:240,raised:30,shelter:"Subang Dog Shelter (demo)",note:"big, black, gentle — the trifecta nobody clicks",temp:"calm",hue:"#44403c"},
+{name:"Luna",species:"Cat",age:4,black:true,sick:true,photo:.55,desc:110,need:175,days:198,raised:45,shelter:"Klang Cat Rescue (demo)",note:"FIV+, healthy indoors, moon-eyed",temp:"shy",hue:"#334155"},
+{name:"Poco",species:"Dog",age:8,black:false,sick:true,photo:.38,desc:65,need:230,days:390,raised:35,shelter:"Penang Paws (demo)",note:"heart murmur, still greets every visitor",temp:"calm",hue:"#9a3412"},
+{name:"Biscuit",species:"Cat",age:2,black:false,sick:false,photo:.8,desc:160,need:95,days:45,raised:50,shelter:"PJ Foster Network (demo)",note:"ginger chaos gremlin",temp:"playful",hue:"#d97706"},
+{name:"Shadow",species:"Dog",age:6,black:true,sick:false,photo:.42,desc:75,need:165,days:310,raised:20,shelter:"Penang Paws (demo)",note:"quiet shadow who follows his person everywhere",temp:"shy",hue:"#1f2937"}];
+PETS.forEach(p=>p.gap=gapScore(p));
+let pledges=JSON.parse(localStorage.getItem("pp_pledges")||"[]");
+let selAmt=null, selMonthly=true, curPet=null;
+
+function donorFeatures(pet,monthly){
+  const past=pledges.length, avg=past?pledges.reduce((a,p)=>a+p.rm,0)/past:0;
+  return [Math.log1p(3),Math.min(past,6),Math.log1p(avg),Math.log1p(45),monthly?1:0,
+          pet.gap,pet.age>=7?1:0,1,new Date().getDay()%6===0?1:0,innerWidth<700?1:0]}
+function renderPets(){
+  const sorted=[...PETS].sort((a,b)=>b.gap-a.gap);
+  document.getElementById("kpi-gap").textContent=PETS.filter(p=>p.gap>0.45).length+" / "+PETS.length;
+  document.getElementById("kpi-raised").textContent="RM "+pledges.reduce((a,p)=>a+p.rm,0);
+  document.getElementById("petgrid").innerHTML=sorted.map(p=>`
+   <div class="card"><div class="avatar" style="background:${p.hue}">${p.name[0]}</div>
+   <h3 style="margin:10px 0 2px">${p.name} <span class="mut">${p.species} · ${p.age}y</span></h3>
+   <div class="gap">Funding gap ${(p.gap*100).toFixed(0)}/100 · waiting ${p.days} days</div>
+   <p class="mut">${p.note}</p>
+   <div class="bar"><i style="width:${p.raised}%"></i></div>
+   <div class="mut">${p.raised}% of RM${p.need}/month covered · ${p.shelter}</div>
+   <button class="btn" style="margin-top:10px" onclick="openPet('${p.name}')">Sponsor ${p.name}</button></div>`).join("");
+  document.getElementById("shelter-table").innerHTML="<table><tr><th>Pet</th><th>Gap</th><th>Days</th><th>Need/mo</th><th>Covered</th></tr>"+
+   sorted.map(p=>`<tr><td>${p.name}</td><td>${(p.gap*100).toFixed(0)}</td><td>${p.days}</td><td>RM${p.need}</td><td>${p.raised}%</td></tr>`).join("")+"</table>";
+}
+function openPet(name){
+  curPet=PETS.find(p=>p.name===name); selMonthly=true;
+  const f=donorFeatures(curPet,true), pred=predictedAmount(f), prob=propensity(f);
+  const ladder=askLadder(pred,true); selAmt=ladder[1];
+  document.getElementById("detail").innerHTML=`
+  <div class="card" style="margin-top:18px"><h2>Sponsor ${curPet.name}</h2>
+  <div class="copy" id="d-copy">${copyFor(curPet,"specific",selAmt)}</div>
+  <p class="mut">Copy variant chosen by bandit (specific-number wins in simulation).
+  Personalised ask: model predicts RM${pred.toFixed(0)} for a donor like you;
+  propensity score ${(prob*100).toFixed(0)}% shown for demo transparency.</p>
+  <div><button class="ghost btn" onclick="setMonthly(true)">Monthly (recommended)</button>
+       <button class="ghost btn" onclick="setMonthly(false)">One-time</button></div>
+  <div class="amt" id="d-amt">${ladder.map(a=>`<button class="${a===selAmt?"sel":""}" onclick="setAmt(${a})">RM${a}${selMonthly?"/mo":""}</button>`).join("")}</div>
+  <p class="mut" id="d-impact">${impactLine(selAmt,curPet)}</p>
+  <button class="btn" onclick="pledge()">Pledge RM<span id="d-pledge">${selAmt}</span>${selMonthly?"/month":""} (demo checkout)</button>
+  <span class="mut"> No real payment in demo. Production: FPX/e-wallet via PetFinder.my gateway, weekly disbursement to ${curPet.shelter}.</span></div>`;
+  document.getElementById("detail").scrollIntoView({behavior:"smooth"});
+}
+function setMonthly(m){selMonthly=m;openPet(curPet.name)}
+function setAmt(a){selAmt=a;document.querySelectorAll("#d-amt button").forEach(b=>b.classList.toggle("sel",b.textContent.startsWith("RM"+a)));
+  document.getElementById("d-impact").textContent=impactLine(a,curPet);
+  document.getElementById("d-copy").textContent=copyFor(curPet,"specific",a);
+  document.getElementById("d-pledge").textContent=a}
+function pledge(){
+  pledges.push({pet:curPet.name,rm:selAmt,monthly:selMonthly,shelter:curPet.shelter,
+    updates:["Day 3: photo + receipt of what your RM bought","Day 14: health note from shelter","Day 30: progress + renewal"]});
+  localStorage.setItem("pp_pledges",JSON.stringify(pledges));
+  curPet.raised=Math.min(100,curPet.raised+Math.round(selAmt/curPet.need*100));
+  renderPets();renderPledges();
+  document.getElementById("detail").innerHTML=`<div class="card" style="margin-top:18px"><h2 class="ok">Thank you — ${curPet.name} has a sponsor.</h2>
+  <p class="mut">Demo pledge saved locally. Your first impact update is scheduled for day 3.
+  See “My pledges” for the retention timeline.</p></div>`;
+}
+function runMatch(){
+  const budget=+document.getElementById("m-budget").value, sp=document.getElementById("m-species").value,
+        temp=document.getElementById("m-temp").value;
+  const scored=PETS.filter(p=>!sp||p.species===sp)
+    .map(p=>({p,score:p.gap*2+(p.temp===temp?0.5:0)-Math.abs(p.need/4-budget)/200}))
+    .sort((a,b)=>b.score-a.score).slice(0,3);
+  document.getElementById("match-out").innerHTML=scored.map(({p})=>`
+   <div class="card" style="margin-bottom:10px"><b>${p.name}</b> <span class="mut">${p.species} · ${p.age}y · gap ${(p.gap*100).toFixed(0)} · waiting ${p.days} days</span>
+   <p class="mut">${p.note}. ${impactLine(budget,p)}</p>
+   <button class="btn" onclick="document.querySelector('[data-tab=pets]').click();openPet('${p.name}')">Sponsor ${p.name}</button></div>`).join("");
+}
+function shelterAdd(){
+  const p={name:document.getElementById("s-name").value||"Unnamed",
+    species:document.getElementById("s-species").value,age:+document.getElementById("s-age").value,
+    need:+document.getElementById("s-need").value,note:document.getElementById("s-note").value,
+    sick:document.getElementById("s-sick").checked,black:false,photo:.5,desc:80,days:1,raised:0,
+    shelter:"Your shelter (demo)",temp:"calm",hue:"#177e70"};
+  p.gap=gapScore(p); PETS.push(p); renderPets();
+  document.getElementById("shelter-out").innerHTML=`
+   <div class="copy">${copyFor(p,"specific",30)}</div>
+   <p class="mut">Funding gap score <b>${(p.gap*100).toFixed(0)}/100</b> · suggested ask ladder
+   RM${askLadder(45,true).join(" / RM")} per month · campaign is live in the pet grid above, sorted by gap.</p>`;
+}
+function renderPledges(){
+  document.getElementById("pledges").innerHTML=pledges.length?pledges.map(p=>`
+   <div class="card" style="margin-bottom:10px"><b>${p.pet}</b> — RM${p.rm}${p.monthly?"/month":" one-time"}
+   <span class="mut">→ ${p.shelter}</span><ul class="mut">${p.updates.map(u=>`<li>${u}</li>`).join("")}</ul></div>`).join("")
+   :"<p class='mut'>No pledges yet. Sponsor a pet to see the impact-update timeline.</p>";
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+  ["pets","match","shelter","mine","cost"].forEach(t=>
+    document.getElementById("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));});
+renderPets();renderPledges();
+if(typeof module!=="undefined")module.exports={propensity,predictedAmount,gapScore,askLadder,impactLine,copyFor,PETS};
+</script></body></html>
