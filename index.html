@@ -34,11 +34,11 @@ footer{padding:24px 20px;color:var(--mut);font-size:13px;max-width:1080px;margin
 </style></head><body>
 <header>
 <h1>PawPromise</h1>
-<p>Everyone clicks the kitten. Nobody clicks the 9-year-old black cat with a vet bill.
+<p>Everyone clicks the kitten. Nobody clicks the 9-year-old cat with a vet bill.
 PawPromise uses a funding-gap model to route sponsors to the pets most likely to be
 overlooked — and turns one emotional moment into steady monthly funding for food,
 rescue and vet care.</p>
-<span class="badge">Demo build · synthetic pets, labelled · model inference runs in your browser · RM0 server cost</span>
+<span class="badge">Demo build · synthetic pets, labelled · long-stay model runs in your browser · RM0 server cost</span>
 </header>
 <nav>
 <button data-tab="pets" class="on">Sponsor a pet</button>
@@ -54,9 +54,11 @@ rescue and vet care.</p>
 <div class="card"><b>RM 0</b><span class="mut">hosting + inference per 1,000 users (static page, in-browser model)</span></div>
 <div class="card"><b id="kpi-raised">RM 0</b><span class="mut">pledged in this demo session</span></div>
 </div>
-<p class="mut">Sorted by <b>funding gap</b> = monthly need × (1 − predicted appeal) × time waiting.
-Appeal is predicted from age, health, coat and profile quality — the same traits that
-make a pet invisible in a listing feed.</p>
+<p class="mut">Sorted by <b>funding gap</b> = monthly need × P(long stay) × time waiting.
+P(long stay) is scored live in your browser by the distilled long-stay model
+(9.2 MB ONNX, AUC 0.827 on 11,537 real listings) from each pet's listing fields
+and description. Demo pets are synthetic and labelled; the model is real.
+<span id="model-status"><b>Model loading…</b></span></p>
 <div class="grid" id="petgrid"></div>
 <div id="detail"></div>
 </section>
@@ -97,7 +99,7 @@ sponsors are the predictable revenue shelters can plan food orders around.</p></
 <table>
 <tr><th>Item</th><th>Design choice</th><th>Cost / 1,000 users</th></tr>
 <tr><td>Hosting</td><td>One static HTML file on a free static tier / PetFinder.my CDN</td><td><b>RM 0</b></td></tr>
-<tr><td>ML inference</td><td>Logistic + ridge coefficients (10 features) run in the donor's browser</td><td><b>RM 0</b></td></tr>
+<tr><td>ML inference</td><td>Distilled long-stay model (5 bagged gradient-boosting members + description TF-IDF/SVD96 in-graph, 9.2 MB ONNX, WASM-verified max diff 1.1e-7) + logistic/ridge run in the donor's browser</td><td><b>RM 0</b></td></tr>
 <tr><td>Copy generation</td><td>Template + bandit-selected variant, no LLM API call per view</td><td><b>RM 0</b></td></tr>
 <tr><td>Model retraining</td><td>Nightly batch on free-tier CPU; coefficients shipped as JSON</td><td>≈ RM 0</td></tr>
 <tr><td>Payments</td><td>Existing gateway (e.g. FPX/e-wallet); fee is a % of donations, not a fixed burn</td><td>% of raised only</td></tr>
@@ -116,9 +118,16 @@ matching pages) is the monetisation path that never taxes the donation.</p></div
 </section>
 </main>
 <footer>Synthetic demo data — pets, shelters and pledges here are illustrative, not real listings.
-No real payment is taken. Model: donation-propensity AUC 0.76, top-decile lift 2.5×,
-gift-amount MAE RM23 vs RM36 median baseline (synthetic holdout, see Notebook).</footer>
+No real payment is taken. Long-stay risk model trained on 11,537 real PetFinder listings:
+distilled browser build AUC 0.827 (5 seeds × 5-fold mean-OOF; 25-model teacher 0.831,
+same protocol), 9.2 MB ONNX verified in-browser WASM (max diff 1.1e-7).
+Sorting runs the distilled model in-browser on the synthetic demo listings;
+if the model cannot load, a clearly labelled demo formula is used instead.
+Donation-propensity AUC 0.763 and gift-amount MAE RM23
+remain synthetic-holdout figures, labelled as such.</footer>
 
+<script src="model-features.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.js"></script>
 <script>
 // ---- Model coefficients exported from ml/train.py (synthetic training data) ----
 const MODEL={mu:[1.0459,0.7038,1.7351,3.2516,0.4994,0.4991,0.2498,0.5034,0.2978,0.7491],
@@ -129,8 +138,10 @@ amt:[3.4203,-0.0026,-0.0091,0.8121,0.0001,-0.1288,0.0253,-0.0106,0.0919,0.0045,-
 function std(x){return x.map((v,i)=>(v-MODEL.mu[i])/MODEL.sd[i])}
 function propensity(x){const s=std(x);let z=MODEL.b;s.forEach((v,i)=>z+=v*MODEL.w[i]);return 1/(1+Math.exp(-z))}
 function predictedAmount(x){const s=std(x);let z=MODEL.amt[0];s.forEach((v,i)=>z+=v*MODEL.amt[i+1]);return Math.exp(z)}
-function appeal(p){const z=0.6-0.16*p.age-0.9*(p.sick?1:0)-0.55*(p.black?1:0)+1.1*p.photo+0.25*Math.log1p(p.desc)/2;return 1/(1+Math.exp(-z))}
-function gapScore(p){const g=(p.need/300)*(1-appeal(p))*Math.min(p.days,365)/365;return Math.min(1,g/0.62)}
+// Fallback only, used until/if the ONNX model loads. No coat-colour term:
+// the data falsified the black-cat hook (see writeup).
+function fallbackLongStay(p){const z=-0.6+0.09*p.age+0.9*(p.sick?1:0)-0.35*p.listing.PhotoAmt-0.15*Math.log1p(p.listing.Description.length)/2;return 1/(1+Math.exp(-z))}
+function gapScore(p){const g=(p.need/300)*(p.pLong!=null?p.pLong:fallbackLongStay(p))*Math.min(p.days,365)/365;return Math.min(1,g/0.62)}
 function askLadder(pred,monthly){const base=Math.max(10,Math.round(pred/5)*5);
   return monthly?[Math.max(10,base-10),base,base+20]:[base,base+25,base+60]}
 function impactLine(rm,pet){const days=Math.max(1,Math.round(rm/(pet.need/30)));
@@ -143,18 +154,18 @@ function copyFor(pet,variant,rm){
 
 // ---- Synthetic pets (labelled demo data) ----
 let PETS=[
-{name:"Ah Boy",species:"Cat",age:9,black:true,sick:true,photo:.35,desc:60,need:210,days:412,raised:65,shelter:"Klang Cat Rescue (demo)",note:"calm, diabetic, purrs through vet visits",temp:"calm",hue:"#3b4a5a"},
-{name:"Mimi",species:"Cat",age:1,black:false,sick:false,photo:.95,desc:220,need:95,days:12,raised:80,shelter:"PJ Foster Network (demo)",note:"playful kitten, first to the door",temp:"playful",hue:"#e4572e"},
-{name:"Rocky",species:"Dog",age:7,black:false,sick:true,photo:.4,desc:80,need:260,days:358,raised:40,shelter:"Subang Dog Shelter (demo)",note:"three legs, full heart, slow walks only",temp:"calm",hue:"#6b4f2e"},
-{name:"Snow",species:"Cat",age:3,black:false,sick:false,photo:.9,desc:180,need:100,days:30,raised:70,shelter:"PJ Foster Network (demo)",note:"white, blue-eyed, camera-ready",temp:"playful",hue:"#7fb3c8"},
-{name:"Kopi",species:"Cat",age:6,black:true,sick:false,photo:.45,desc:70,need:110,days:290,raised:25,shelter:"Klang Cat Rescue (demo)",note:"shy at first, loyal for life",temp:"shy",hue:"#2e2a26"},
-{name:"Buddy",species:"Dog",age:2,black:false,sick:false,photo:.85,desc:200,need:150,days:21,raised:60,shelter:"Subang Dog Shelter (demo)",note:"fetch champion, loves everyone",temp:"playful",hue:"#177e70"},
-{name:"Grandma Mei",species:"Cat",age:12,black:false,sick:true,photo:.3,desc:50,need:190,days:520,raised:55,shelter:"Ipoh Senior Cats (demo)",note:"toothless, kidney diet, professional napper",temp:"calm",hue:"#8a6d8f"},
-{name:"Tiger",species:"Dog",age:5,black:true,sick:false,photo:.5,desc:90,need:170,days:240,raised:30,shelter:"Subang Dog Shelter (demo)",note:"big, black, gentle — the trifecta nobody clicks",temp:"calm",hue:"#44403c"},
-{name:"Luna",species:"Cat",age:4,black:true,sick:true,photo:.55,desc:110,need:175,days:198,raised:45,shelter:"Klang Cat Rescue (demo)",note:"FIV+, healthy indoors, moon-eyed",temp:"shy",hue:"#334155"},
-{name:"Poco",species:"Dog",age:8,black:false,sick:true,photo:.38,desc:65,need:230,days:390,raised:35,shelter:"Penang Paws (demo)",note:"heart murmur, still greets every visitor",temp:"calm",hue:"#9a3412"},
-{name:"Biscuit",species:"Cat",age:2,black:false,sick:false,photo:.8,desc:160,need:95,days:45,raised:50,shelter:"PJ Foster Network (demo)",note:"ginger chaos gremlin",temp:"playful",hue:"#d97706"},
-{name:"Shadow",species:"Dog",age:6,black:true,sick:false,photo:.42,desc:75,need:165,days:310,raised:20,shelter:"Penang Paws (demo)",note:"quiet shadow who follows his person everywhere",temp:"shy",hue:"#1f2937"}];
+{name:"Ah Boy",species:"Cat",age:9,black:true,sick:true,photo:.35,desc:60,need:210,days:412,raised:65,shelter:"Klang Cat Rescue (demo)",note:"calm, diabetic, purrs through vet visits",temp:"calm",listing:{Type:"Cat",Age:108,Breed1:"Domestic Short Hair",Gender:"Male",Color1:"Black",Color2:null,MaturitySize:"Medium",FurLength:"Short",Vaccinated:"Yes",Sterilized:"Yes",Health:"Minor Injury",Fee:0,PhotoAmt:1,Description:"Ah Boy is a calm senior cat, diabetic and on daily medication. He purrs through vet visits and loves a quiet corner. Please help with his medical care, he has waited a long time for a home."},hue:"#3b4a5a"},
+{name:"Mimi",species:"Cat",age:1,black:false,sick:false,photo:.95,desc:220,need:95,days:12,raised:80,shelter:"PJ Foster Network (demo)",note:"playful kitten, first to the door",temp:"playful",listing:{Type:"Cat",Age:3,Breed1:"Domestic Short Hair",Gender:"Female",Color1:"Golden",Color2:"White",MaturitySize:"Small",FurLength:"Short",Vaccinated:"Yes",Sterilized:"No",Health:"Healthy",Fee:80,PhotoAmt:6,Description:"Mimi is a playful healthy kitten, first to the door to greet you! Lovely, sweet, friendly and litter trained. Vaccinated and dewormed, ready for adoption now. Call or whatsapp to meet her."},hue:"#e4572e"},
+{name:"Rocky",species:"Dog",age:7,black:false,sick:true,photo:.4,desc:80,need:260,days:358,raised:40,shelter:"Subang Dog Shelter (demo)",note:"three legs, full heart, slow walks only",temp:"calm",listing:{Type:"Dog",Age:84,Breed1:"Mixed Breed",Gender:"Male",Color1:"Brown",Color2:null,MaturitySize:"Large",FurLength:"Short",Vaccinated:"Yes",Sterilized:"Yes",Health:"Minor Injury",Fee:0,PhotoAmt:2,Description:"Rocky lost a leg after an accident but has a full heart. Slow walks only, gentle and calm. Senior dog who needs a patient home and regular vet checks."},hue:"#6b4f2e"},
+{name:"Snow",species:"Cat",age:3,black:false,sick:false,photo:.9,desc:180,need:100,days:30,raised:70,shelter:"PJ Foster Network (demo)",note:"white, blue-eyed, camera-ready",temp:"playful",listing:{Type:"Cat",Age:36,Breed1:"Persian",Gender:"Female",Color1:"White",Color2:null,MaturitySize:"Medium",FurLength:"Long",Vaccinated:"Yes",Sterilized:"Yes",Health:"Healthy",Fee:200,PhotoAmt:5,Description:"Snow is a beautiful white blue-eyed cat, camera ready and affectionate. Healthy, vaccinated, sterilized. Lovely sweet girl looking for a loving indoor home."},hue:"#7fb3c8"},
+{name:"Kopi",species:"Cat",age:6,black:true,sick:false,photo:.45,desc:70,need:110,days:290,raised:25,shelter:"Klang Cat Rescue (demo)",note:"shy at first, loyal for life",temp:"shy",listing:{Type:"Cat",Age:72,Breed1:"Domestic Short Hair",Gender:"Male",Color1:"Black",Color2:null,MaturitySize:"Medium",FurLength:"Short",Vaccinated:"Not Sure",Sterilized:"Yes",Health:"Healthy",Fee:30,PhotoAmt:2,Description:"Kopi is shy at first but loyal for life once he trusts you. Quiet boy, scared of loud noises. Needs a patient adopter."},hue:"#2e2a26"},
+{name:"Buddy",species:"Dog",age:2,black:false,sick:false,photo:.85,desc:200,need:150,days:21,raised:60,shelter:"Subang Dog Shelter (demo)",note:"fetch champion, loves everyone",temp:"playful",listing:{Type:"Dog",Age:24,Breed1:"Labrador Retriever",Gender:"Male",Color1:"Golden",Color2:null,MaturitySize:"Large",FurLength:"Short",Vaccinated:"Yes",Sterilized:"Yes",Health:"Healthy",Fee:150,PhotoAmt:5,Description:"Buddy is a friendly playful dog, fetch champion who loves everyone! Smart, trained, healthy and vaccinated. Great family dog, contact us to adopt."},hue:"#177e70"},
+{name:"Grandma Mei",species:"Cat",age:12,black:false,sick:true,photo:.3,desc:50,need:190,days:520,raised:55,shelter:"Ipoh Senior Cats (demo)",note:"toothless, kidney diet, professional napper",temp:"calm",listing:{Type:"Cat",Age:144,Breed1:"Domestic Medium Hair",Gender:"Female",Color1:"Gray",Color2:"White",MaturitySize:"Small",FurLength:"Medium",Vaccinated:"Yes",Sterilized:"Yes",Health:"Minor Injury",Fee:0,PhotoAmt:1,Description:"Grandma Mei is a toothless senior cat on a kidney diet, professional napper. Old and gentle, needs soft food and a quiet home for her remaining years. Please help."},hue:"#8a6d8f"},
+{name:"Tiger",species:"Dog",age:5,black:true,sick:false,photo:.5,desc:90,need:170,days:240,raised:30,shelter:"Subang Dog Shelter (demo)",note:"big, gentle, always at the back of the kennel",temp:"calm",listing:{Type:"Dog",Age:60,Breed1:"Mixed Breed",Gender:"Male",Color1:"Black",Color2:"Brown",MaturitySize:"Large",FurLength:"Short",Vaccinated:"Yes",Sterilized:"No",Health:"Healthy",Fee:50,PhotoAmt:3,Description:"Tiger is big and gentle, always at the back of the kennel. Calm dog who gets overlooked. Loyal and sweet once he knows you."},hue:"#44403c"},
+{name:"Luna",species:"Cat",age:4,black:true,sick:true,photo:.55,desc:110,need:175,days:198,raised:45,shelter:"Klang Cat Rescue (demo)",note:"FIV+, healthy indoors, moon-eyed",temp:"shy",listing:{Type:"Cat",Age:48,Breed1:"Domestic Short Hair",Gender:"Female",Color1:"Black",Color2:null,MaturitySize:"Medium",FurLength:"Short",Vaccinated:"Yes",Sterilized:"Yes",Health:"Minor Injury",Fee:0,PhotoAmt:3,Description:"Luna is FIV positive but healthy indoors, moon eyed and gentle. She needs an indoor only home. Sweet calm girl, please give her a chance."},hue:"#334155"},
+{name:"Poco",species:"Dog",age:8,black:false,sick:true,photo:.38,desc:65,need:230,days:390,raised:35,shelter:"Penang Paws (demo)",note:"heart murmur, still greets every visitor",temp:"calm",listing:{Type:"Dog",Age:96,Breed1:"Terrier",Gender:"Male",Color1:"Brown",Color2:"White",MaturitySize:"Small",FurLength:"Medium",Vaccinated:"Yes",Sterilized:"Yes",Health:"Minor Injury",Fee:0,PhotoAmt:1,Description:"Poco is a senior small dog with a heart murmur, still greets every visitor. Needs medication and a calm home. Old boy looking for comfort."},hue:"#9a3412"},
+{name:"Biscuit",species:"Cat",age:2,black:false,sick:false,photo:.8,desc:160,need:95,days:45,raised:50,shelter:"PJ Foster Network (demo)",note:"ginger chaos gremlin",temp:"playful",listing:{Type:"Cat",Age:24,Breed1:"Tabby",Gender:"Male",Color1:"Golden",Color2:null,MaturitySize:"Medium",FurLength:"Short",Vaccinated:"Yes",Sterilized:"No",Health:"Healthy",Fee:60,PhotoAmt:4,Description:"Biscuit is a ginger chaos gremlin, playful and adorable! Healthy young cat, litter trained, loves toys. Contact to adopt this cute boy."},hue:"#d97706"},
+{name:"Shadow",species:"Dog",age:6,black:true,sick:false,photo:.42,desc:75,need:165,days:310,raised:20,shelter:"Penang Paws (demo)",note:"quiet shadow who follows his person everywhere",temp:"shy",listing:{Type:"Dog",Age:72,Breed1:"Mixed Breed",Gender:"Male",Color1:"Black",Color2:null,MaturitySize:"Medium",FurLength:"Short",Vaccinated:"Not Sure",Sterilized:"No",Health:"Healthy",Fee:20,PhotoAmt:2,Description:"Shadow is a quiet shy dog who follows his person everywhere. Scared in the shelter, needs a patient home to come out of his shell."},hue:"#1f2937"}];
 PETS.forEach(p=>p.gap=gapScore(p));
 let pledges=JSON.parse(localStorage.getItem("pp_pledges")||"[]");
 let selAmt=null, selMonthly=true, curPet=null;
@@ -170,7 +181,7 @@ function renderPets(){
   document.getElementById("petgrid").innerHTML=sorted.map(p=>`
    <div class="card"><div class="avatar" style="background:${p.hue}">${p.name[0]}</div>
    <h3 style="margin:10px 0 2px">${p.name} <span class="mut">${p.species} · ${p.age}y</span></h3>
-   <div class="gap">Funding gap ${(p.gap*100).toFixed(0)}/100 · waiting ${p.days} days</div>
+   <div class="gap">Funding gap ${(p.gap*100).toFixed(0)}/100 · waiting ${p.days} days${p.pLong!=null?` · P(long stay) ${(p.pLong*100).toFixed(0)}% (model)`:""}</div>
    <p class="mut">${p.note}</p>
    <div class="bar"><i style="width:${p.raised}%"></i></div>
    <div class="mut">${p.raised}% of RM${p.need}/month covered · ${p.shelter}</div>
@@ -206,6 +217,7 @@ function pledge(){
     updates:["Day 3: photo + receipt of what your RM bought","Day 14: health note from shelter","Day 30: progress + renewal"]});
   localStorage.setItem("pp_pledges",JSON.stringify(pledges));
   curPet.raised=Math.min(100,curPet.raised+Math.round(selAmt/curPet.need*100));
+  
   renderPets();renderPledges();
   document.getElementById("detail").innerHTML=`<div class="card" style="margin-top:18px"><h2 class="ok">Thank you — ${curPet.name} has a sponsor.</h2>
   <p class="mut">Demo pledge saved locally. Your first impact update is scheduled for day 3.
@@ -226,9 +238,13 @@ function shelterAdd(){
   const p={name:document.getElementById("s-name").value||"Unnamed",
     species:document.getElementById("s-species").value,age:+document.getElementById("s-age").value,
     need:+document.getElementById("s-need").value,note:document.getElementById("s-note").value,
-    sick:document.getElementById("s-sick").checked,black:false,photo:.5,desc:80,days:1,raised:0,
+    sick:document.getElementById("s-sick").checked,days:1,raised:0,
+    listing:{Type:document.getElementById("s-species").value,Age:(+document.getElementById("s-age").value)*12,
+      Breed1:"Mixed Breed",Gender:"Female",Color1:"Brown",Color2:null,MaturitySize:"Medium",FurLength:"Short",
+      Vaccinated:"Yes",Sterilized:"Yes",Health:document.getElementById("s-sick").checked?"Minor Injury":"Healthy",
+      Fee:0,PhotoAmt:1,Description:document.getElementById("s-note").value},
     shelter:"Your shelter (demo)",temp:"calm",hue:"#177e70"};
-  p.gap=gapScore(p); PETS.push(p); renderPets();
+  p.gap=gapScore(p); PETS.push(p); renderPets(); scorePetsWithModel();
   document.getElementById("shelter-out").innerHTML=`
    <div class="copy">${copyFor(p,"specific",30)}</div>
    <p class="mut">Funding gap score <b>${(p.gap*100).toFixed(0)}/100</b> · suggested ask ladder
@@ -244,6 +260,40 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
   ["pets","match","shelter","mine","cost"].forEach(t=>
     document.getElementById("tab-"+t).classList.toggle("hidden",t!==b.dataset.tab));});
-renderPets();renderPledges();
+
+// ---- Distilled long-stay model (9.2 MB ONNX, AUC 0.827) in-browser ----
+let ortSession=null, modelMeta=null;
+async function scorePetsWithModel(){
+  if(!ortSession||!modelMeta)return;
+  const n=PETS.length, tab=new Float32Array(n*102), counts=new Float32Array(n*8000);
+  PETS.forEach((p,i)=>{const f=PawModelFeatures.buildFeatures(p.listing,modelMeta);
+    tab.set(f.tabular,i*102); counts.set(f.termCounts,i*8000);});
+  const out=await ortSession.run({
+    tabular:new ort.Tensor("float32",tab,[n,102]),
+    term_counts:new ort.Tensor("float32",counts,[n,8000])});
+  const prob=out.probability.data;
+  PETS.forEach((p,i)=>{p.pLong=prob[i]; p.gap=gapScore(p);});
+  renderPets();
+}
+async function loadModel(){
+  const st=document.getElementById("model-status");
+  try{
+    ort.env.wasm.numThreads=1;
+    ort.env.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+    const [metaResp,b64Resp]=await Promise.all([fetch("model-meta.json"),fetch("longstay_student.onnx.gz.b64")]);
+    modelMeta=await metaResp.json();
+    const b64=(await b64Resp.text()).replace(/\s/g,"");
+    const bin=atob(b64), gz=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)gz[i]=bin.charCodeAt(i);
+    const stream=new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"));
+    const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+    ortSession=await ort.InferenceSession.create(bytes.buffer,{executionProviders:["wasm"]});
+    await scorePetsWithModel();
+    st.innerHTML="<b>Model live in your browser</b> — sorting above uses its P(long stay).";
+  }catch(e){
+    st.innerHTML="<b>Model could not load</b> — sorting uses the labelled demo formula instead.";
+  }
+}
+renderPets();renderPledges();loadModel();
 if(typeof module!=="undefined")module.exports={propensity,predictedAmount,gapScore,askLadder,impactLine,copyFor,PETS};
 </script></body></html>
